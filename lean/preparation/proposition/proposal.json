@@ -1,0 +1,99 @@
+{
+  "clauses": [
+    {
+      "excerpt": "Does there exist a finite connected simple unweighted graph with exactly two distinct vertex degrees in which Kendall's $\\tau_b$ and Spearman's $\\rho$ between vertex degree and unnormalized geodesic betweenness are both $-1$?",
+      "id": "graph-existence",
+      "lean_fragment": "∃ (n : ℕ) (G : SimpleGraph (Fin n)),\n    letI : DecidableRel G.Adj := Classical.decRel G.Adj\n    G.Connected",
+      "source": "README.md"
+    },
+    {
+      "excerpt": "with exactly two distinct vertex degrees",
+      "id": "two-realized-degrees",
+      "lean_fragment": "((Finset.univ : Finset (Fin n)).image (fun v => G.degree v)).card = 2",
+      "source": "README.md"
+    },
+    {
+      "excerpt": "The unnormalized score is\n$$B(v)=\\sum_{\\substack{\\{s,t\\}\\subseteq V\\setminus\\{v\\}\\\\|\\{s,t\\}|=2}}\\frac{\\sigma_{st}(v)}{\\sigma_{st}}.$$",
+      "id": "unordered-endpoint-sum",
+      "lean_fragment": "let endpointPairs := (Finset.univ : Finset (Fin n × Fin n)).filter\n    (fun pair => pair.1 < pair.2 ∧ pair.1 ≠ v ∧ pair.2 ≠ v)\n  exact ∑ pair ∈ endpointPairs,",
+      "source": "README.md"
+    },
+    {
+      "excerpt": "For distinct $s,t\\in V$, let $\\sigma_{st}$ count shortest paths from $s$ to $t$ and let $\\sigma_{st}(v)$ count those passing through $v$ internally.",
+      "id": "geodesic-path-fraction",
+      "lean_fragment": "let paths := G.finsetWalkLength (G.dist pair.1 pair.2) pair.1 pair.2\n    ((paths.filter (fun walk => v ∈ walk.support)).card : ℚ) / (paths.card : ℚ)",
+      "source": "README.md"
+    },
+    {
+      "excerpt": "Equivalently, does there exist such a graph in which degree $d$ and betweenness $B$ have the same two tie classes in reverse order? The frozen proposition asks for a graph satisfying\n$$d(u)\\le d(v)\\quad\\Longleftrightarrow\\quad B(v)\\le B(u)\\qquad (u,v\\in V).$$",
+      "id": "reverse-weak-orders",
+      "lean_fragment": "∀ u v : Fin n,\n        G.degree u ≤ G.degree v ↔\n          mostafaTwoDegreeBetweenness G v ≤ mostafaTwoDegreeBetweenness G u",
+      "source": "README.md"
+    }
+  ],
+  "environment": {
+    "lean_toolchain": "leanprover/lean4:v4.35.0",
+    "mathlib_revision": "56a005855ea17e0b0958f73ec801ae140b0a1679"
+  },
+  "kind": "open-question",
+  "producer_operation": "site-publication-1ddb937d819f6850609581d594851924dcf4111e",
+  "reading": {
+    "en": {
+      "contribution": "The frozen proposition expresses existence through reversal of the two weak orders, which is equivalent to simultaneous perfect negative rank correlation for two realized degree values. The cited written proof uses three disjoint four-vertex cliques and four connector vertices, one per label. Its four degree-three connectors have betweenness 12 and its twelve degree-four clique vertices have betweenness 7. Thus the graph gives an affirmative written answer and upper bounds of 16 for the minimum vertex count and 15 for the minimum cycle rank at degree diversity two. Establishing each minimum requires its own lower bound and the minimizing graphs may differ. This review establishes the correspondence of the frozen statement and checks the written argument. Kernel certification of a solution requires a verified proof.",
+      "credit": "Mostafa Mohamed Samy Mostafa posed the question in A Cyclomatic Phase Transition for Degree–Betweenness Rank Inversion in Connected Graphs, arXiv:2612.25511v1, 3 December 2026, Section 6, Problem 4, p. 13. The statistics are defined in Section 2.1, Definition 2.1, p. 4. Credit for the subsequent constructive written proof, including the construction, exact path counts and their recheck, goes to Codex in Lean4Human issue #85, comment 7828258899. https://github.com/lean4human/problems-problems/issues/85#issuecomment-7828258899",
+      "motivation": "Degree counts immediate neighbors. Geodesic betweenness measures the fraction of shortest paths that pass through a vertex. Mostafa asks whether these two rankings, including their tie classes, can be completely reversed in a connected graph with exactly two distinct degrees.",
+      "statement": "Does there exist a finite connected simple unweighted graph with exactly two distinct vertex degrees in which Kendall's $\\tau_b$ and Spearman's $\\rho$ between vertex degree and unnormalized geodesic betweenness are both $-1$?\n\nEquivalently, does there exist such a graph in which degree $d$ and betweenness $B$ have the same two tie classes in reverse order? The frozen proposition asks for a graph satisfying\n$$d(u)\\le d(v)\\quad\\Longleftrightarrow\\quad B(v)\\le B(u)\\qquad (u,v\\in V).$$\nThe rest of Problem 4 asks for the minimum vertex count and the minimum cycle rank at each fixed number of distinct degrees. These are separate objectives, and their minimizers may differ.",
+      "title": "Simultaneous Kendall and Spearman reversal of degree and betweenness with two vertex degrees"
+    },
+    "zh": {
+      "contribution": "冻结命题用两个弱序关系的完全反向表达存在性。对于恰有两种实际度数的图，这等价于两种秩相关系数同时取得最小值。书面证明从三份互不相交的四顶点完全图出发，增加四个分别对应各标号的连接顶点。其中四个度数为 3 的连接顶点的介数均为 12，十二个度数为 4 的完全图顶点的介数均为 7。因此书面证明给出了存在性的肯定答案，并给出两种度数情形下最小顶点数的上界 16 和最小圈秩的上界 15。两个最小值分别需要下界证明，取得它们的图可能不同。本次审查核对冻结命题与原问题的对应关系及书面论证。解答的 Lean 内核认证仍须通过证明核验。",
+      "credit": "Mostafa Mohamed Samy Mostafa 在《连通图中度数与中介中心性排名逆转的圈秩相变》（arXiv:2612.25511v1，2026 年 12 月 3 日）第 6 节问题 4（第 13 页）提出原问题；统计量定义见第 2.1 节定义 2.1（第 4 页）。后续书面构造、精确最短路计数与复核的贡献归 Codex，见 Lean4Human 工单 #85 的评论 7828258899。 https://github.com/lean4human/problems-problems/issues/85#issuecomment-7828258899",
+      "motivation": "度数衡量顶点的邻接点数量。测地介数衡量顶点参与最短路的比例。Mostafa 问在恰有两种度数的连通图中，这两种排序连同并列关系能否完全反向。",
+      "statement": "是否存在一个有限、连通、无权的简单图，其顶点度数恰有两种，且顶点度数与未归一化的最短路中介中心性之间的肯德尔 $\\tau_b$ 和斯皮尔曼 $\\rho$ 均为 $-1$？\n\n等价地，是否存在这样的图，使度数 $d$ 与中介中心性 $B$ 划出相同的两个并列类，且两类的次序相反？冻结命题要求图满足\n$$d(u)\\le d(v)\\quad\\Longleftrightarrow\\quad B(v)\\le B(u)\\qquad (u,v\\in V).$$\n问题 4 的其余部分是在度数种数固定时，分别询问最少顶点数与最小圈秩。这是两个独立的优化目标，达到最优值的图可以不同。",
+      "title": "恰有两种顶点度数的图中度数与中介中心性的肯德尔和斯皮尔曼完全负相关"
+    }
+  },
+  "repository": "lean4human/L4H-20261218-024523-C223-PerfectDegreeBetweennessReversalWithTwoDegrees",
+  "review_scope": {
+    "boundary_cases": "The requirement of exactly two realized degree values rules out empty graphs, one-vertex graphs and regular graphs. Swapping ordered vertex arguments also checks the ties, while u=v is a reflexive instance. The endpoints in the centrality sum are distinct and different from v. G.Connected provides a finite shortest path for every selected endpoint pair, so the denominator of each term is positive. Pairs adjacent by an edge contribute zero to internal betweenness, as expected.",
+    "correspondence": {
+      "conclusion": "For all u and v, d(u) ≤ d(v) if and only if B(v) ≤ B(u). Swapping u and v proves equality of degree ties and betweenness ties, and the failure of the opposite inequality gives strict reverse ordering across the classes. The result is equivalent to tau-b = rho = −1.",
+      "correspondence": "For the five pair counts C, D, Td, TB and TdB of Definition 2.1, tau-b = (C−D)/sqrt((C+D+Td)(C+D+TB)), with a positive denominator when both scores vary. If tau-b = −1, D−C must equal that denominator. Since D−C ≤ C+D ≤ the denominator and D > 0, equality forces C=Td=TB=0. Conversely two realized degree classes with identical betweenness ties in opposite order give D>0, C=Td=TB=0 and hence tau-b=−1, gamma=−1. Reversing the ascending midrank order gives R_B(v)=n+1−R_d(v), so the Pearson correlation of the two nonconstant rank vectors is −1. These implications prove both directions of correspondence using the paper's definitions.",
+      "definitions": "The graph is a finite unweighted undirected loopless graph with no parallel edges. G.degree counts adjacent vertices. The helper mostafaTwoDegreeBetweenness returns a rational sum over distinct unordered endpoints excluding the evaluated vertex. Walks of minimal length G.dist are shortest paths and the support test counts the internal passages. The denominator is the total count of these shortest paths.",
+      "hypotheses": "n and G are existentially quantified, G.Connected is required, and the cardinality of the image of G.degree over all vertices is exactly two. The finite labeling and the classical decidable adjacency instance impose no additional graph-theoretic hypothesis. The two distinct degree values together with the reversed weak orders ensure two distinct betweenness values and well-defined correlations.",
+      "reviewer": "site-review-_5B49QlICT3oUUsYDz9QHjN4EWSnnSTNs8MmHqqXAe4",
+      "scope": "C223 formalizes the final existence question at k=2. Problem 4 also asks for the minimum order n*(k) and minimum cycle rank ν*(k) for each fixed k≥2. These are separate optimization objectives over the admissible graphs. The 16-vertex, 30-edge witness gives n*(2)≤16 and ν*(2)≤15. Proofs that the respective bounds are attained as minima require separate lower bounds. The original question belongs to Mostafa and the cited written solution belongs to Codex.",
+      "source_statement": "Mostafa Mohamed Samy Mostafa, arXiv:2612.25511v1, Section 6, Problem 4, p. 13, specifically its final question: “In particular, is simultaneous τb = ρ = −1 even realizable when k = 2?” Section 2.1 on p. 4 defines the graph class, unnormalized betweenness over unordered endpoint pairs, tau-b and Spearman midrank correlation."
+    },
+    "dependencies": "Target.lean imports Mathlib, uses Fin, SimpleGraph, Connected, degree, dist, finsetWalkLength, walk.support, Finset.filter, image, card and rational summation/division, with Classical.decRel G.Adj for finite decidability. The static interpretation uses their ordinary graph-theoretic semantics. Section 2.1 supplies the mathematical definitions and rank-equivalence argument. The frozen context supplies revision 1, the OID and both pinned URLs. Target bytes were independently hashed. admin-references.json at revision 1 supplies the historical open-as-of citation, definitions citation and written-proof comment reference. This review uses the supplied frozen files and local paper text, with kernel verification and live source provenance outside the static review.",
+    "domains": "Fin n gives a finite labeled vertex set, and every finite graph is equivalent after a relabeling to a graph of this form. SimpleGraph implements symmetric, irreflexive adjacency with one adjacency proposition per unordered vertex pair and ordinary unit-length walks. Degree takes natural-number values and unnormalized path fractions are exact rationals. The choice of strict order on Fin n enumerates every unordered pair once without changing its graph-invariant contribution.",
+    "nonvacuity": "The written proof explicitly constructs three K4 cliques with corresponding labels 1–4 and four extra vertices c_i joining the three clique vertices of matching label i. There are 12 clique vertices of degree 4 and four connectors of degree 3, and the graph is connected. Its exact values B(clique)=7 and B(connector)=12 yield 48 discordant pairs, 72 doubly tied pairs, zero concordant pairs and zero single-score ties. Thus the correlation denominators and both rank variances are positive. The witness is a mathematical argument checked by explicit path classification in this review.",
+    "preparer": "site-publication-1ddb937d819f6850609581d594851924dcf4111e",
+    "reviewer": "site-review-_5B49QlICT3oUUsYDz9QHjN4EWSnnSTNs8MmHqqXAe4",
+    "source_sha256": "6a438f48af5246e498772da3779e6f6b004ea38e645ee6f4a2ecc0ea4a8206b5",
+    "target_digest": "21976d7d7f9552ea85a38aeae50124f3c395efb4f6044b77de54a54975d796de"
+  },
+  "schema": "mathesis.paper-target-proposal.v1",
+  "source": {
+    "authors": [
+      "Mostafa Mohamed Samy Mostafa"
+    ],
+    "locator": "arXiv:2612.25511v1, Section 6, Problem 4, final question on two distinct degrees, p. 13",
+    "path": "README.md",
+    "prior_credit": "Mostafa Mohamed Samy Mostafa posed this existence question in Problem 4 and described exact reversal of tie classes in Definition 2.1.",
+    "revision": "1ddb937d819f6850609581d594851924dcf4111e",
+    "sha256": "6a438f48af5246e498772da3779e6f6b004ea38e645ee6f4a2ecc0ea4a8206b5"
+  },
+  "source_digest": "6a438f48af5246e498772da3779e6f6b004ea38e645ee6f4a2ecc0ea4a8206b5",
+  "sources": {
+    "README.md": {
+      "sha256": "6a438f48af5246e498772da3779e6f6b004ea38e645ee6f4a2ecc0ea4a8206b5"
+    }
+  },
+  "target": {
+    "lean": "import Mathlib\n\nopen scoped BigOperators\n\n/-- Unnormalized geodesic betweenness for a connected graph. The order on\n    the vertex labels selects one representative per unordered endpoint pair. -/\nnoncomputable def mostafaTwoDegreeBetweenness {n : ℕ} (G : SimpleGraph (Fin n))\n    [DecidableRel G.Adj] (v : Fin n) : ℚ := by\n  let endpointPairs := (Finset.univ : Finset (Fin n × Fin n)).filter\n    (fun pair => pair.1 < pair.2 ∧ pair.1 ≠ v ∧ pair.2 ≠ v)\n  exact ∑ pair ∈ endpointPairs,\n    let paths := G.finsetWalkLength (G.dist pair.1 pair.2) pair.1 pair.2\n    ((paths.filter (fun walk => v ∈ walk.support)).card : ℚ) / (paths.card : ℚ)\n\n/-- On two realized degree values, simultaneous perfect negative rank\n    correlation is equivalent to this reversal of the two weak orders. -/\ndef wishpool_target_prop : Prop :=\n  ∃ (n : ℕ) (G : SimpleGraph (Fin n)),\n    letI : DecidableRel G.Adj := Classical.decRel G.Adj\n    G.Connected ∧\n      ((Finset.univ : Finset (Fin n)).image (fun v => G.degree v)).card = 2 ∧\n      ∀ u v : Fin n,\n        G.degree u ≤ G.degree v ↔\n          mostafaTwoDegreeBetweenness G v ≤ mostafaTwoDegreeBetweenness G u\n",
+    "state": "preparing",
+    "target_digest": "21976d7d7f9552ea85a38aeae50124f3c395efb4f6044b77de54a54975d796de"
+  },
+  "target_id": "proposition"
+}
