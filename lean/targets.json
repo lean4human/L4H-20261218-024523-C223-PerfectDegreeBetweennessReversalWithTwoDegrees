@@ -12,18 +12,6 @@
   "targets": {
     "proposition": {
       "kind": "open-question",
-      "state": "preparing",
-      "target_digest": "21976d7d7f9552ea85a38aeae50124f3c395efb4f6044b77de54a54975d796de",
-      "source": {
-        "revision": "1ddb937d819f6850609581d594851924dcf4111e",
-        "path": "README.md",
-        "sha256": "6a438f48af5246e498772da3779e6f6b004ea38e645ee6f4a2ecc0ea4a8206b5",
-        "authors": [
-          "Mostafa Mohamed Samy Mostafa"
-        ],
-        "locator": "arXiv:2612.25511v1, Section 6, Problem 4, final question on two distinct degrees, p. 13",
-        "prior_credit": "Mostafa Mohamed Samy Mostafa posed this existence question in Problem 4 and described exact reversal of tie classes in Definition 2.1."
-      },
       "reading": {
         "en": {
           "statement": "Does there exist a finite connected simple unweighted graph with exactly two distinct vertex degrees in which Kendall's $\\tau_b$ and Spearman's $\\rho$ between vertex degree and unnormalized geodesic betweenness are both $-1$?\n\nEquivalently, does there exist such a graph in which degree $d$ and betweenness $B$ have the same two tie classes in reverse order? The frozen proposition asks for a graph satisfying\n$$d(u)\\le d(v)\\quad\\Longleftrightarrow\\quad B(v)\\le B(u)\\qquad (u,v\\in V).$$\nThe rest of Problem 4 asks for the minimum vertex count and the minimum cycle rank at each fixed number of distinct degrees. These are separate objectives, and their minimizers may differ.",
@@ -35,7 +23,43 @@
           "title": "恰有两种顶点度数的图中度数与中介中心性的肯德尔和斯皮尔曼完全负相关",
           "value": "用精确的最短路计数固定恰有两种度数时的存在性问题，并将其表为等价要求，即两个度数类恰好是顺序相反的两个中介中心性类。"
         }
-      }
+      },
+      "review": {
+        "boundary_cases": "The requirement of exactly two realized degree values rules out empty graphs, one-vertex graphs and regular graphs. Swapping ordered vertex arguments also checks the ties, while u=v is a reflexive instance. The endpoints in the centrality sum are distinct and different from v. G.Connected provides a finite shortest path for every selected endpoint pair, so the denominator of each term is positive. Pairs adjacent by an edge contribute zero to internal betweenness, as expected.",
+        "correspondence": {
+          "conclusion": "For all u and v, d(u) ≤ d(v) if and only if B(v) ≤ B(u). Swapping u and v proves equality of degree ties and betweenness ties, and the failure of the opposite inequality gives strict reverse ordering across the classes. The result is equivalent to tau-b = rho = −1.",
+          "correspondence": "For the five pair counts C, D, Td, TB and TdB of Definition 2.1, tau-b = (C−D)/sqrt((C+D+Td)(C+D+TB)), with a positive denominator when both scores vary. If tau-b = −1, D−C must equal that denominator. Since D−C ≤ C+D ≤ the denominator and D > 0, equality forces C=Td=TB=0. Conversely two realized degree classes with identical betweenness ties in opposite order give D>0, C=Td=TB=0 and hence tau-b=−1, gamma=−1. Reversing the ascending midrank order gives R_B(v)=n+1−R_d(v), so the Pearson correlation of the two nonconstant rank vectors is −1. These implications prove both directions of correspondence using the paper's definitions.",
+          "definitions": "The graph is a finite unweighted undirected loopless graph with no parallel edges. G.degree counts adjacent vertices. The helper mostafaTwoDegreeBetweenness returns a rational sum over distinct unordered endpoints excluding the evaluated vertex. Walks of minimal length G.dist are shortest paths and the support test counts the internal passages. The denominator is the total count of these shortest paths.",
+          "hypotheses": "n and G are existentially quantified, G.Connected is required, and the cardinality of the image of G.degree over all vertices is exactly two. The finite labeling and the classical decidable adjacency instance impose no additional graph-theoretic hypothesis. The two distinct degree values together with the reversed weak orders ensure two distinct betweenness values and well-defined correlations.",
+          "reviewer": "site-review-_5B49QlICT3oUUsYDz9QHjN4EWSnnSTNs8MmHqqXAe4",
+          "scope": "C223 formalizes the final existence question at k=2. Problem 4 also asks for the minimum order n*(k) and minimum cycle rank ν*(k) for each fixed k≥2. These are separate optimization objectives over the admissible graphs. The 16-vertex, 30-edge witness gives n*(2)≤16 and ν*(2)≤15. Proofs that the respective bounds are attained as minima require separate lower bounds. The original question belongs to Mostafa and the cited written solution belongs to Codex.",
+          "source_statement": "Mostafa Mohamed Samy Mostafa, arXiv:2612.25511v1, Section 6, Problem 4, p. 13, specifically its final question: “In particular, is simultaneous τb = ρ = −1 even realizable when k = 2?” Section 2.1 on p. 4 defines the graph class, unnormalized betweenness over unordered endpoint pairs, tau-b and Spearman midrank correlation."
+        },
+        "dependencies": "Target.lean imports Mathlib, uses Fin, SimpleGraph, Connected, degree, dist, finsetWalkLength, walk.support, Finset.filter, image, card and rational summation/division, with Classical.decRel G.Adj for finite decidability. The static interpretation uses their ordinary graph-theoretic semantics. Section 2.1 supplies the mathematical definitions and rank-equivalence argument. The frozen context supplies revision 1, the OID and both pinned URLs. Target bytes were independently hashed. admin-references.json at revision 1 supplies the historical open-as-of citation, definitions citation and written-proof comment reference. This review uses the supplied frozen files and local paper text, with kernel verification and live source provenance outside the static review.",
+        "domains": "Fin n gives a finite labeled vertex set, and every finite graph is equivalent after a relabeling to a graph of this form. SimpleGraph implements symmetric, irreflexive adjacency with one adjacency proposition per unordered vertex pair and ordinary unit-length walks. Degree takes natural-number values and unnormalized path fractions are exact rationals. The choice of strict order on Fin n enumerates every unordered pair once without changing its graph-invariant contribution.",
+        "evidence": {
+          "audit_sha256": "6141c18f3afdf4e230c0f57d33c41cd3d79ee660b85c5d9340671ccbfd9fefa8",
+          "owner_pull_request": 1,
+          "proposal_sha256": "84b938d8df5ac4b08a219ac29dfc8fe509cd186d419039d87ef5df1a06b55b79"
+        },
+        "nonvacuity": "The written proof explicitly constructs three K4 cliques with corresponding labels 1–4 and four extra vertices c_i joining the three clique vertices of matching label i. There are 12 clique vertices of degree 4 and four connectors of degree 3, and the graph is connected. Its exact values B(clique)=7 and B(connector)=12 yield 48 discordant pairs, 72 doubly tied pairs, zero concordant pairs and zero single-score ties. Thus the correlation denominators and both rank variances are positive. The witness is a mathematical argument checked by explicit path classification in this review.",
+        "preparer": "site-publication-1ddb937d819f6850609581d594851924dcf4111e",
+        "reviewer": "site-review-_5B49QlICT3oUUsYDz9QHjN4EWSnnSTNs8MmHqqXAe4",
+        "source_sha256": "6a438f48af5246e498772da3779e6f6b004ea38e645ee6f4a2ecc0ea4a8206b5",
+        "target_digest": "21976d7d7f9552ea85a38aeae50124f3c395efb4f6044b77de54a54975d796de"
+      },
+      "source": {
+        "authors": [
+          "Mostafa Mohamed Samy Mostafa"
+        ],
+        "locator": "arXiv:2612.25511v1, Section 6, Problem 4, final question on two distinct degrees, p. 13",
+        "path": "README.md",
+        "prior_credit": "Mostafa Mohamed Samy Mostafa posed this existence question in Problem 4 and described exact reversal of tie classes in Definition 2.1.",
+        "revision": "1ddb937d819f6850609581d594851924dcf4111e",
+        "sha256": "6a438f48af5246e498772da3779e6f6b004ea38e645ee6f4a2ecc0ea4a8206b5"
+      },
+      "state": "ready",
+      "target_digest": "21976d7d7f9552ea85a38aeae50124f3c395efb4f6044b77de54a54975d796de"
     }
   }
 }
