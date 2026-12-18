@@ -11,6 +11,7 @@ private def mdAdj (u v : Fin 16) : Prop :=
 private def mdGraph : SimpleGraph (Fin 16) where
   Adj := mdAdj
   symm := by
+    constructor
     intro u v h
     change mdAdj u v at h
     change mdAdj v u
@@ -19,6 +20,7 @@ private def mdGraph : SimpleGraph (Fin 16) where
     · exact ⟨Ne.symm hne, Or.inl ⟨hcl.2.1, hcl.1, hcl.2.2.symm⟩⟩
     · exact ⟨Ne.symm hne, Or.inr ⟨hco.1.symm, Or.symm hco.2⟩⟩
   loopless := by
+    constructor
     intro u h
     change mdAdj u u at h
     exact h.1 rfl
@@ -1597,11 +1599,9 @@ private theorem mdReachable (u v : Fin 16) : mdGraph.Reachable u v := by
   obtain ⟨p, _⟩ := mdShortestWalk_exists u v
   exact ⟨p⟩
 
-private theorem mdConnected : mdGraph.Connected := by
-  first
-  | exact ⟨mdReachable, ⟨(0 : Fin 16)⟩⟩
-  | exact ⟨⟨(0 : Fin 16)⟩, mdReachable⟩
-  | exact?
+private theorem mdConnected : mdGraph.Connected where
+  preconnected := mdReachable
+  nonempty := ⟨(0 : Fin 16)⟩
 
 -- The metric is identified by witnesses and the lower bound.
 private theorem mdDistance (u v : Fin 16) :
@@ -1730,1241 +1730,141 @@ private theorem mdDegreeClasses :
     ((Finset.univ : Finset (Fin 16)).image (fun v => mdGraph.degree v)).card = 2 := by
   simp_rw [mdDegree] <;> decide
 
+-- Both counting operations use computational instances on the finite labels.
+private def mdEligibleDec (w u v : Fin 16) :
+    Decidable (u < v ∧ u ≠ w ∧ v ≠ w) :=
+  inferInstanceAs (Decidable (u.val < v.val ∧ u ≠ w ∧ v ≠ w))
+
+private def mdThroughCount (w u v : Fin 16) : ℕ :=
+  (@Finset.filter (List (Fin 16)) (fun xs => w ∈ xs)
+    (fun xs => inferInstanceAs (Decidable (w ∈ xs))) (mdShortRoutes u v)).card
+
 private def mdTerm (w u v : Fin 16) : ℚ :=
   if u < v ∧ u ≠ w ∧ v ≠ w then
-    (((mdShortRoutes u v).filter (fun xs => w ∈ xs)).card : ℚ) /
-      ((mdShortRoutes u v).card : ℚ)
+    (mdThroughCount w u v : ℚ) / ((mdShortRoutes u v).card : ℚ)
   else 0
 
 private theorem mdBet_eq_rows (w : Fin 16) :
     mostafaTwoDegreeBetweenness mdGraph w =
       ∑ u : Fin 16, ∑ v : Fin 16, mdTerm w u v := by
   simp only [mostafaTwoDegreeBetweenness, mdDistance, mdRoutes_card,
-    mdRoutes_filter_card, mdShort_eq, Finset.sum_filter, mdTerm] <;>
-    first
-    | rw [Fintype.sum_prod_type]
-    | rw [← Finset.univ_product_univ, Finset.sum_product]
+    mdRoutes_filter_card, mdShort_eq, Finset.sum_filter, mdTerm, mdThroughCount]
+  rw [Fintype.sum_prod_type]
 
--- Exact row sums, in units of one sixth of a path contribution.
+private theorem mdShort_card_cases (u v : Fin 16) :
+    (mdShortRoutes u v).card = 1 ∨ (mdShortRoutes u v).card = 2 ∨
+      (mdShortRoutes u v).card = 3 := by
+  have hpos : 0 < (mdShortRoutes u v).card :=
+    Finset.card_pos.mpr (Finset.nonempty_iff_ne_empty.mpr (mdCert u v).2.1)
+  have hle : (mdShortRoutes u v).card ≤ 3 := by
+    unfold mdShortRoutes
+    split_ifs
+    all_goals
+      first
+      | simpa only [Finset.card_singleton] using (show (1 : ℕ) ≤ 3 by decide)
+      | exact le_trans Finset.card_le_two (show (2 : ℕ) ≤ 3 by decide)
+      | exact Finset.card_le_three
+  omega
+
+-- A unit is one sixth of a geodesic contribution. Every denominator divides six.
+private def mdUnitTerm (w u v : Fin 16) : ℕ :=
+  @ite ℕ (u < v ∧ u ≠ w ∧ v ≠ w) (mdEligibleDec w u v)
+    (mdThroughCount w u v * (6 / (mdShortRoutes u v).card)) 0
+
+private theorem mdUnitTerm_cast (w u v : Fin 16) :
+    (mdUnitTerm w u v : ℚ) = 6 * mdTerm w u v := by
+  by_cases h : u < v ∧ u ≠ w ∧ v ≠ w
+  · simp only [mdUnitTerm, mdTerm, if_pos h, Nat.cast_mul]
+    rcases mdShort_card_cases u v with hc | hc | hc <;>
+      rw [hc] <;> norm_num <;> ring
+  · simp only [mdUnitTerm, mdTerm, if_neg h, Nat.cast_zero, mul_zero]
+
 private def mdRowUnits (w u : Fin 16) : ℕ :=
-  let row : List ℕ :=
-    match w.val with
-    | 0 => [0, 12, 12, 12, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0]
-    | 1 => [12, 0, 12, 12, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 0, 0]
-    | 2 => [12, 12, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0]
-    | 3 => [12, 12, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0]
-    | 4 => [9, 0, 0, 0, 0, 9, 9, 9, 0, 0, 0, 0, 6, 0, 0, 0]
-    | 5 => [0, 9, 0, 0, 9, 0, 9, 9, 0, 0, 0, 0, 2, 4, 0, 0]
-    | 6 => [0, 0, 9, 0, 9, 9, 0, 9, 0, 0, 0, 0, 2, 2, 2, 0]
-    | 7 => [0, 0, 0, 9, 9, 9, 9, 0, 0, 0, 0, 0, 2, 2, 2, 0]
-    | 8 => [9, 0, 0, 0, 9, 0, 0, 0, 0, 6, 6, 6, 6, 0, 0, 0]
-    | 9 => [0, 9, 0, 0, 0, 9, 0, 0, 6, 0, 6, 6, 2, 4, 0, 0]
-    | 10 => [0, 0, 9, 0, 0, 0, 9, 0, 6, 6, 0, 6, 2, 2, 2, 0]
-    | 11 => [0, 0, 0, 9, 0, 0, 0, 9, 6, 6, 6, 0, 2, 2, 2, 0]
-    | 12 => [30, 6, 6, 6, 15, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0]
-    | 13 => [6, 30, 6, 6, 3, 15, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0]
-    | 14 => [6, 6, 30, 6, 3, 3, 15, 3, 0, 0, 0, 0, 0, 0, 0, 0]
-    | _ => [6, 6, 6, 30, 3, 3, 3, 15, 0, 0, 0, 0, 0, 0, 0, 0]
-  row.getD u.val 0
+  ∑ v : Fin 16, mdUnitTerm w u v
 
-private def mdRowValue (w u : Fin 16) : ℚ := (mdRowUnits w u : ℚ) / 6
+private def mdTotalUnits (w : Fin 16) : ℕ :=
+  ∑ u : Fin 16, mdRowUnits w u
 
-private theorem mdRow_0_0 :
-    (∑ v : Fin 16, mdTerm 0 0 v) = mdRowValue 0 0 := by decide
+private theorem mdTotalUnits_cast (w : Fin 16) :
+    (mdTotalUnits w : ℚ) = 6 * mostafaTwoDegreeBetweenness mdGraph w := by
+  simp only [mdTotalUnits, mdRowUnits, Nat.cast_sum, mdUnitTerm_cast,
+    mdBet_eq_rows, Finset.mul_sum]
 
-private theorem mdRow_0_1 :
-    (∑ v : Fin 16, mdTerm 0 1 v) = mdRowValue 0 1 := by decide
+-- Each closed certificate evaluates the natural-number count for one vertex.
+private theorem mdTotalUnits_0 : mdTotalUnits 0 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_2 :
-    (∑ v : Fin 16, mdTerm 0 2 v) = mdRowValue 0 2 := by decide
+private theorem mdTotalUnits_1 : mdTotalUnits 1 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_3 :
-    (∑ v : Fin 16, mdTerm 0 3 v) = mdRowValue 0 3 := by decide
+private theorem mdTotalUnits_2 : mdTotalUnits 2 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_4 :
-    (∑ v : Fin 16, mdTerm 0 4 v) = mdRowValue 0 4 := by decide
+private theorem mdTotalUnits_3 : mdTotalUnits 3 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_5 :
-    (∑ v : Fin 16, mdTerm 0 5 v) = mdRowValue 0 5 := by decide
+private theorem mdTotalUnits_4 : mdTotalUnits 4 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_6 :
-    (∑ v : Fin 16, mdTerm 0 6 v) = mdRowValue 0 6 := by decide
+private theorem mdTotalUnits_5 : mdTotalUnits 5 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_7 :
-    (∑ v : Fin 16, mdTerm 0 7 v) = mdRowValue 0 7 := by decide
+private theorem mdTotalUnits_6 : mdTotalUnits 6 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_8 :
-    (∑ v : Fin 16, mdTerm 0 8 v) = mdRowValue 0 8 := by decide
+private theorem mdTotalUnits_7 : mdTotalUnits 7 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_9 :
-    (∑ v : Fin 16, mdTerm 0 9 v) = mdRowValue 0 9 := by decide
+private theorem mdTotalUnits_8 : mdTotalUnits 8 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_10 :
-    (∑ v : Fin 16, mdTerm 0 10 v) = mdRowValue 0 10 := by decide
+private theorem mdTotalUnits_9 : mdTotalUnits 9 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_11 :
-    (∑ v : Fin 16, mdTerm 0 11 v) = mdRowValue 0 11 := by decide
+private theorem mdTotalUnits_10 : mdTotalUnits 10 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_12 :
-    (∑ v : Fin 16, mdTerm 0 12 v) = mdRowValue 0 12 := by decide
+private theorem mdTotalUnits_11 : mdTotalUnits 11 = 42 := by
+  decide +kernel
 
-private theorem mdRow_0_13 :
-    (∑ v : Fin 16, mdTerm 0 13 v) = mdRowValue 0 13 := by decide
+private theorem mdTotalUnits_12 : mdTotalUnits 12 = 72 := by
+  decide +kernel
 
-private theorem mdRow_0_14 :
-    (∑ v : Fin 16, mdTerm 0 14 v) = mdRowValue 0 14 := by decide
+private theorem mdTotalUnits_13 : mdTotalUnits 13 = 72 := by
+  decide +kernel
 
-private theorem mdRow_0_15 :
-    (∑ v : Fin 16, mdTerm 0 15 v) = mdRowValue 0 15 := by decide
+private theorem mdTotalUnits_14 : mdTotalUnits 14 = 72 := by
+  decide +kernel
 
-private theorem mdRow_0 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 0 u v) = mdRowValue 0 u := by
-  fin_cases u
-  · exact mdRow_0_0
-  · exact mdRow_0_1
-  · exact mdRow_0_2
-  · exact mdRow_0_3
-  · exact mdRow_0_4
-  · exact mdRow_0_5
-  · exact mdRow_0_6
-  · exact mdRow_0_7
-  · exact mdRow_0_8
-  · exact mdRow_0_9
-  · exact mdRow_0_10
-  · exact mdRow_0_11
-  · exact mdRow_0_12
-  · exact mdRow_0_13
-  · exact mdRow_0_14
-  · exact mdRow_0_15
+private theorem mdTotalUnits_15 : mdTotalUnits 15 = 72 := by
+  decide +kernel
 
-private theorem mdRow_1_0 :
-    (∑ v : Fin 16, mdTerm 1 0 v) = mdRowValue 1 0 := by decide
-
-private theorem mdRow_1_1 :
-    (∑ v : Fin 16, mdTerm 1 1 v) = mdRowValue 1 1 := by decide
-
-private theorem mdRow_1_2 :
-    (∑ v : Fin 16, mdTerm 1 2 v) = mdRowValue 1 2 := by decide
-
-private theorem mdRow_1_3 :
-    (∑ v : Fin 16, mdTerm 1 3 v) = mdRowValue 1 3 := by decide
-
-private theorem mdRow_1_4 :
-    (∑ v : Fin 16, mdTerm 1 4 v) = mdRowValue 1 4 := by decide
-
-private theorem mdRow_1_5 :
-    (∑ v : Fin 16, mdTerm 1 5 v) = mdRowValue 1 5 := by decide
-
-private theorem mdRow_1_6 :
-    (∑ v : Fin 16, mdTerm 1 6 v) = mdRowValue 1 6 := by decide
-
-private theorem mdRow_1_7 :
-    (∑ v : Fin 16, mdTerm 1 7 v) = mdRowValue 1 7 := by decide
-
-private theorem mdRow_1_8 :
-    (∑ v : Fin 16, mdTerm 1 8 v) = mdRowValue 1 8 := by decide
-
-private theorem mdRow_1_9 :
-    (∑ v : Fin 16, mdTerm 1 9 v) = mdRowValue 1 9 := by decide
-
-private theorem mdRow_1_10 :
-    (∑ v : Fin 16, mdTerm 1 10 v) = mdRowValue 1 10 := by decide
-
-private theorem mdRow_1_11 :
-    (∑ v : Fin 16, mdTerm 1 11 v) = mdRowValue 1 11 := by decide
-
-private theorem mdRow_1_12 :
-    (∑ v : Fin 16, mdTerm 1 12 v) = mdRowValue 1 12 := by decide
-
-private theorem mdRow_1_13 :
-    (∑ v : Fin 16, mdTerm 1 13 v) = mdRowValue 1 13 := by decide
-
-private theorem mdRow_1_14 :
-    (∑ v : Fin 16, mdTerm 1 14 v) = mdRowValue 1 14 := by decide
-
-private theorem mdRow_1_15 :
-    (∑ v : Fin 16, mdTerm 1 15 v) = mdRowValue 1 15 := by decide
-
-private theorem mdRow_1 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 1 u v) = mdRowValue 1 u := by
-  fin_cases u
-  · exact mdRow_1_0
-  · exact mdRow_1_1
-  · exact mdRow_1_2
-  · exact mdRow_1_3
-  · exact mdRow_1_4
-  · exact mdRow_1_5
-  · exact mdRow_1_6
-  · exact mdRow_1_7
-  · exact mdRow_1_8
-  · exact mdRow_1_9
-  · exact mdRow_1_10
-  · exact mdRow_1_11
-  · exact mdRow_1_12
-  · exact mdRow_1_13
-  · exact mdRow_1_14
-  · exact mdRow_1_15
-
-private theorem mdRow_2_0 :
-    (∑ v : Fin 16, mdTerm 2 0 v) = mdRowValue 2 0 := by decide
-
-private theorem mdRow_2_1 :
-    (∑ v : Fin 16, mdTerm 2 1 v) = mdRowValue 2 1 := by decide
-
-private theorem mdRow_2_2 :
-    (∑ v : Fin 16, mdTerm 2 2 v) = mdRowValue 2 2 := by decide
-
-private theorem mdRow_2_3 :
-    (∑ v : Fin 16, mdTerm 2 3 v) = mdRowValue 2 3 := by decide
-
-private theorem mdRow_2_4 :
-    (∑ v : Fin 16, mdTerm 2 4 v) = mdRowValue 2 4 := by decide
-
-private theorem mdRow_2_5 :
-    (∑ v : Fin 16, mdTerm 2 5 v) = mdRowValue 2 5 := by decide
-
-private theorem mdRow_2_6 :
-    (∑ v : Fin 16, mdTerm 2 6 v) = mdRowValue 2 6 := by decide
-
-private theorem mdRow_2_7 :
-    (∑ v : Fin 16, mdTerm 2 7 v) = mdRowValue 2 7 := by decide
-
-private theorem mdRow_2_8 :
-    (∑ v : Fin 16, mdTerm 2 8 v) = mdRowValue 2 8 := by decide
-
-private theorem mdRow_2_9 :
-    (∑ v : Fin 16, mdTerm 2 9 v) = mdRowValue 2 9 := by decide
-
-private theorem mdRow_2_10 :
-    (∑ v : Fin 16, mdTerm 2 10 v) = mdRowValue 2 10 := by decide
-
-private theorem mdRow_2_11 :
-    (∑ v : Fin 16, mdTerm 2 11 v) = mdRowValue 2 11 := by decide
-
-private theorem mdRow_2_12 :
-    (∑ v : Fin 16, mdTerm 2 12 v) = mdRowValue 2 12 := by decide
-
-private theorem mdRow_2_13 :
-    (∑ v : Fin 16, mdTerm 2 13 v) = mdRowValue 2 13 := by decide
-
-private theorem mdRow_2_14 :
-    (∑ v : Fin 16, mdTerm 2 14 v) = mdRowValue 2 14 := by decide
-
-private theorem mdRow_2_15 :
-    (∑ v : Fin 16, mdTerm 2 15 v) = mdRowValue 2 15 := by decide
-
-private theorem mdRow_2 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 2 u v) = mdRowValue 2 u := by
-  fin_cases u
-  · exact mdRow_2_0
-  · exact mdRow_2_1
-  · exact mdRow_2_2
-  · exact mdRow_2_3
-  · exact mdRow_2_4
-  · exact mdRow_2_5
-  · exact mdRow_2_6
-  · exact mdRow_2_7
-  · exact mdRow_2_8
-  · exact mdRow_2_9
-  · exact mdRow_2_10
-  · exact mdRow_2_11
-  · exact mdRow_2_12
-  · exact mdRow_2_13
-  · exact mdRow_2_14
-  · exact mdRow_2_15
-
-private theorem mdRow_3_0 :
-    (∑ v : Fin 16, mdTerm 3 0 v) = mdRowValue 3 0 := by decide
-
-private theorem mdRow_3_1 :
-    (∑ v : Fin 16, mdTerm 3 1 v) = mdRowValue 3 1 := by decide
-
-private theorem mdRow_3_2 :
-    (∑ v : Fin 16, mdTerm 3 2 v) = mdRowValue 3 2 := by decide
-
-private theorem mdRow_3_3 :
-    (∑ v : Fin 16, mdTerm 3 3 v) = mdRowValue 3 3 := by decide
-
-private theorem mdRow_3_4 :
-    (∑ v : Fin 16, mdTerm 3 4 v) = mdRowValue 3 4 := by decide
-
-private theorem mdRow_3_5 :
-    (∑ v : Fin 16, mdTerm 3 5 v) = mdRowValue 3 5 := by decide
-
-private theorem mdRow_3_6 :
-    (∑ v : Fin 16, mdTerm 3 6 v) = mdRowValue 3 6 := by decide
-
-private theorem mdRow_3_7 :
-    (∑ v : Fin 16, mdTerm 3 7 v) = mdRowValue 3 7 := by decide
-
-private theorem mdRow_3_8 :
-    (∑ v : Fin 16, mdTerm 3 8 v) = mdRowValue 3 8 := by decide
-
-private theorem mdRow_3_9 :
-    (∑ v : Fin 16, mdTerm 3 9 v) = mdRowValue 3 9 := by decide
-
-private theorem mdRow_3_10 :
-    (∑ v : Fin 16, mdTerm 3 10 v) = mdRowValue 3 10 := by decide
-
-private theorem mdRow_3_11 :
-    (∑ v : Fin 16, mdTerm 3 11 v) = mdRowValue 3 11 := by decide
-
-private theorem mdRow_3_12 :
-    (∑ v : Fin 16, mdTerm 3 12 v) = mdRowValue 3 12 := by decide
-
-private theorem mdRow_3_13 :
-    (∑ v : Fin 16, mdTerm 3 13 v) = mdRowValue 3 13 := by decide
-
-private theorem mdRow_3_14 :
-    (∑ v : Fin 16, mdTerm 3 14 v) = mdRowValue 3 14 := by decide
-
-private theorem mdRow_3_15 :
-    (∑ v : Fin 16, mdTerm 3 15 v) = mdRowValue 3 15 := by decide
-
-private theorem mdRow_3 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 3 u v) = mdRowValue 3 u := by
-  fin_cases u
-  · exact mdRow_3_0
-  · exact mdRow_3_1
-  · exact mdRow_3_2
-  · exact mdRow_3_3
-  · exact mdRow_3_4
-  · exact mdRow_3_5
-  · exact mdRow_3_6
-  · exact mdRow_3_7
-  · exact mdRow_3_8
-  · exact mdRow_3_9
-  · exact mdRow_3_10
-  · exact mdRow_3_11
-  · exact mdRow_3_12
-  · exact mdRow_3_13
-  · exact mdRow_3_14
-  · exact mdRow_3_15
-
-private theorem mdRow_4_0 :
-    (∑ v : Fin 16, mdTerm 4 0 v) = mdRowValue 4 0 := by decide
-
-private theorem mdRow_4_1 :
-    (∑ v : Fin 16, mdTerm 4 1 v) = mdRowValue 4 1 := by decide
-
-private theorem mdRow_4_2 :
-    (∑ v : Fin 16, mdTerm 4 2 v) = mdRowValue 4 2 := by decide
-
-private theorem mdRow_4_3 :
-    (∑ v : Fin 16, mdTerm 4 3 v) = mdRowValue 4 3 := by decide
-
-private theorem mdRow_4_4 :
-    (∑ v : Fin 16, mdTerm 4 4 v) = mdRowValue 4 4 := by decide
-
-private theorem mdRow_4_5 :
-    (∑ v : Fin 16, mdTerm 4 5 v) = mdRowValue 4 5 := by decide
-
-private theorem mdRow_4_6 :
-    (∑ v : Fin 16, mdTerm 4 6 v) = mdRowValue 4 6 := by decide
-
-private theorem mdRow_4_7 :
-    (∑ v : Fin 16, mdTerm 4 7 v) = mdRowValue 4 7 := by decide
-
-private theorem mdRow_4_8 :
-    (∑ v : Fin 16, mdTerm 4 8 v) = mdRowValue 4 8 := by decide
-
-private theorem mdRow_4_9 :
-    (∑ v : Fin 16, mdTerm 4 9 v) = mdRowValue 4 9 := by decide
-
-private theorem mdRow_4_10 :
-    (∑ v : Fin 16, mdTerm 4 10 v) = mdRowValue 4 10 := by decide
-
-private theorem mdRow_4_11 :
-    (∑ v : Fin 16, mdTerm 4 11 v) = mdRowValue 4 11 := by decide
-
-private theorem mdRow_4_12 :
-    (∑ v : Fin 16, mdTerm 4 12 v) = mdRowValue 4 12 := by decide
-
-private theorem mdRow_4_13 :
-    (∑ v : Fin 16, mdTerm 4 13 v) = mdRowValue 4 13 := by decide
-
-private theorem mdRow_4_14 :
-    (∑ v : Fin 16, mdTerm 4 14 v) = mdRowValue 4 14 := by decide
-
-private theorem mdRow_4_15 :
-    (∑ v : Fin 16, mdTerm 4 15 v) = mdRowValue 4 15 := by decide
-
-private theorem mdRow_4 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 4 u v) = mdRowValue 4 u := by
-  fin_cases u
-  · exact mdRow_4_0
-  · exact mdRow_4_1
-  · exact mdRow_4_2
-  · exact mdRow_4_3
-  · exact mdRow_4_4
-  · exact mdRow_4_5
-  · exact mdRow_4_6
-  · exact mdRow_4_7
-  · exact mdRow_4_8
-  · exact mdRow_4_9
-  · exact mdRow_4_10
-  · exact mdRow_4_11
-  · exact mdRow_4_12
-  · exact mdRow_4_13
-  · exact mdRow_4_14
-  · exact mdRow_4_15
-
-private theorem mdRow_5_0 :
-    (∑ v : Fin 16, mdTerm 5 0 v) = mdRowValue 5 0 := by decide
-
-private theorem mdRow_5_1 :
-    (∑ v : Fin 16, mdTerm 5 1 v) = mdRowValue 5 1 := by decide
-
-private theorem mdRow_5_2 :
-    (∑ v : Fin 16, mdTerm 5 2 v) = mdRowValue 5 2 := by decide
-
-private theorem mdRow_5_3 :
-    (∑ v : Fin 16, mdTerm 5 3 v) = mdRowValue 5 3 := by decide
-
-private theorem mdRow_5_4 :
-    (∑ v : Fin 16, mdTerm 5 4 v) = mdRowValue 5 4 := by decide
-
-private theorem mdRow_5_5 :
-    (∑ v : Fin 16, mdTerm 5 5 v) = mdRowValue 5 5 := by decide
-
-private theorem mdRow_5_6 :
-    (∑ v : Fin 16, mdTerm 5 6 v) = mdRowValue 5 6 := by decide
-
-private theorem mdRow_5_7 :
-    (∑ v : Fin 16, mdTerm 5 7 v) = mdRowValue 5 7 := by decide
-
-private theorem mdRow_5_8 :
-    (∑ v : Fin 16, mdTerm 5 8 v) = mdRowValue 5 8 := by decide
-
-private theorem mdRow_5_9 :
-    (∑ v : Fin 16, mdTerm 5 9 v) = mdRowValue 5 9 := by decide
-
-private theorem mdRow_5_10 :
-    (∑ v : Fin 16, mdTerm 5 10 v) = mdRowValue 5 10 := by decide
-
-private theorem mdRow_5_11 :
-    (∑ v : Fin 16, mdTerm 5 11 v) = mdRowValue 5 11 := by decide
-
-private theorem mdRow_5_12 :
-    (∑ v : Fin 16, mdTerm 5 12 v) = mdRowValue 5 12 := by decide
-
-private theorem mdRow_5_13 :
-    (∑ v : Fin 16, mdTerm 5 13 v) = mdRowValue 5 13 := by decide
-
-private theorem mdRow_5_14 :
-    (∑ v : Fin 16, mdTerm 5 14 v) = mdRowValue 5 14 := by decide
-
-private theorem mdRow_5_15 :
-    (∑ v : Fin 16, mdTerm 5 15 v) = mdRowValue 5 15 := by decide
-
-private theorem mdRow_5 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 5 u v) = mdRowValue 5 u := by
-  fin_cases u
-  · exact mdRow_5_0
-  · exact mdRow_5_1
-  · exact mdRow_5_2
-  · exact mdRow_5_3
-  · exact mdRow_5_4
-  · exact mdRow_5_5
-  · exact mdRow_5_6
-  · exact mdRow_5_7
-  · exact mdRow_5_8
-  · exact mdRow_5_9
-  · exact mdRow_5_10
-  · exact mdRow_5_11
-  · exact mdRow_5_12
-  · exact mdRow_5_13
-  · exact mdRow_5_14
-  · exact mdRow_5_15
-
-private theorem mdRow_6_0 :
-    (∑ v : Fin 16, mdTerm 6 0 v) = mdRowValue 6 0 := by decide
-
-private theorem mdRow_6_1 :
-    (∑ v : Fin 16, mdTerm 6 1 v) = mdRowValue 6 1 := by decide
-
-private theorem mdRow_6_2 :
-    (∑ v : Fin 16, mdTerm 6 2 v) = mdRowValue 6 2 := by decide
-
-private theorem mdRow_6_3 :
-    (∑ v : Fin 16, mdTerm 6 3 v) = mdRowValue 6 3 := by decide
-
-private theorem mdRow_6_4 :
-    (∑ v : Fin 16, mdTerm 6 4 v) = mdRowValue 6 4 := by decide
-
-private theorem mdRow_6_5 :
-    (∑ v : Fin 16, mdTerm 6 5 v) = mdRowValue 6 5 := by decide
-
-private theorem mdRow_6_6 :
-    (∑ v : Fin 16, mdTerm 6 6 v) = mdRowValue 6 6 := by decide
-
-private theorem mdRow_6_7 :
-    (∑ v : Fin 16, mdTerm 6 7 v) = mdRowValue 6 7 := by decide
-
-private theorem mdRow_6_8 :
-    (∑ v : Fin 16, mdTerm 6 8 v) = mdRowValue 6 8 := by decide
-
-private theorem mdRow_6_9 :
-    (∑ v : Fin 16, mdTerm 6 9 v) = mdRowValue 6 9 := by decide
-
-private theorem mdRow_6_10 :
-    (∑ v : Fin 16, mdTerm 6 10 v) = mdRowValue 6 10 := by decide
-
-private theorem mdRow_6_11 :
-    (∑ v : Fin 16, mdTerm 6 11 v) = mdRowValue 6 11 := by decide
-
-private theorem mdRow_6_12 :
-    (∑ v : Fin 16, mdTerm 6 12 v) = mdRowValue 6 12 := by decide
-
-private theorem mdRow_6_13 :
-    (∑ v : Fin 16, mdTerm 6 13 v) = mdRowValue 6 13 := by decide
-
-private theorem mdRow_6_14 :
-    (∑ v : Fin 16, mdTerm 6 14 v) = mdRowValue 6 14 := by decide
-
-private theorem mdRow_6_15 :
-    (∑ v : Fin 16, mdTerm 6 15 v) = mdRowValue 6 15 := by decide
-
-private theorem mdRow_6 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 6 u v) = mdRowValue 6 u := by
-  fin_cases u
-  · exact mdRow_6_0
-  · exact mdRow_6_1
-  · exact mdRow_6_2
-  · exact mdRow_6_3
-  · exact mdRow_6_4
-  · exact mdRow_6_5
-  · exact mdRow_6_6
-  · exact mdRow_6_7
-  · exact mdRow_6_8
-  · exact mdRow_6_9
-  · exact mdRow_6_10
-  · exact mdRow_6_11
-  · exact mdRow_6_12
-  · exact mdRow_6_13
-  · exact mdRow_6_14
-  · exact mdRow_6_15
-
-private theorem mdRow_7_0 :
-    (∑ v : Fin 16, mdTerm 7 0 v) = mdRowValue 7 0 := by decide
-
-private theorem mdRow_7_1 :
-    (∑ v : Fin 16, mdTerm 7 1 v) = mdRowValue 7 1 := by decide
-
-private theorem mdRow_7_2 :
-    (∑ v : Fin 16, mdTerm 7 2 v) = mdRowValue 7 2 := by decide
-
-private theorem mdRow_7_3 :
-    (∑ v : Fin 16, mdTerm 7 3 v) = mdRowValue 7 3 := by decide
-
-private theorem mdRow_7_4 :
-    (∑ v : Fin 16, mdTerm 7 4 v) = mdRowValue 7 4 := by decide
-
-private theorem mdRow_7_5 :
-    (∑ v : Fin 16, mdTerm 7 5 v) = mdRowValue 7 5 := by decide
-
-private theorem mdRow_7_6 :
-    (∑ v : Fin 16, mdTerm 7 6 v) = mdRowValue 7 6 := by decide
-
-private theorem mdRow_7_7 :
-    (∑ v : Fin 16, mdTerm 7 7 v) = mdRowValue 7 7 := by decide
-
-private theorem mdRow_7_8 :
-    (∑ v : Fin 16, mdTerm 7 8 v) = mdRowValue 7 8 := by decide
-
-private theorem mdRow_7_9 :
-    (∑ v : Fin 16, mdTerm 7 9 v) = mdRowValue 7 9 := by decide
-
-private theorem mdRow_7_10 :
-    (∑ v : Fin 16, mdTerm 7 10 v) = mdRowValue 7 10 := by decide
-
-private theorem mdRow_7_11 :
-    (∑ v : Fin 16, mdTerm 7 11 v) = mdRowValue 7 11 := by decide
-
-private theorem mdRow_7_12 :
-    (∑ v : Fin 16, mdTerm 7 12 v) = mdRowValue 7 12 := by decide
-
-private theorem mdRow_7_13 :
-    (∑ v : Fin 16, mdTerm 7 13 v) = mdRowValue 7 13 := by decide
-
-private theorem mdRow_7_14 :
-    (∑ v : Fin 16, mdTerm 7 14 v) = mdRowValue 7 14 := by decide
-
-private theorem mdRow_7_15 :
-    (∑ v : Fin 16, mdTerm 7 15 v) = mdRowValue 7 15 := by decide
-
-private theorem mdRow_7 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 7 u v) = mdRowValue 7 u := by
-  fin_cases u
-  · exact mdRow_7_0
-  · exact mdRow_7_1
-  · exact mdRow_7_2
-  · exact mdRow_7_3
-  · exact mdRow_7_4
-  · exact mdRow_7_5
-  · exact mdRow_7_6
-  · exact mdRow_7_7
-  · exact mdRow_7_8
-  · exact mdRow_7_9
-  · exact mdRow_7_10
-  · exact mdRow_7_11
-  · exact mdRow_7_12
-  · exact mdRow_7_13
-  · exact mdRow_7_14
-  · exact mdRow_7_15
-
-private theorem mdRow_8_0 :
-    (∑ v : Fin 16, mdTerm 8 0 v) = mdRowValue 8 0 := by decide
-
-private theorem mdRow_8_1 :
-    (∑ v : Fin 16, mdTerm 8 1 v) = mdRowValue 8 1 := by decide
-
-private theorem mdRow_8_2 :
-    (∑ v : Fin 16, mdTerm 8 2 v) = mdRowValue 8 2 := by decide
-
-private theorem mdRow_8_3 :
-    (∑ v : Fin 16, mdTerm 8 3 v) = mdRowValue 8 3 := by decide
-
-private theorem mdRow_8_4 :
-    (∑ v : Fin 16, mdTerm 8 4 v) = mdRowValue 8 4 := by decide
-
-private theorem mdRow_8_5 :
-    (∑ v : Fin 16, mdTerm 8 5 v) = mdRowValue 8 5 := by decide
-
-private theorem mdRow_8_6 :
-    (∑ v : Fin 16, mdTerm 8 6 v) = mdRowValue 8 6 := by decide
-
-private theorem mdRow_8_7 :
-    (∑ v : Fin 16, mdTerm 8 7 v) = mdRowValue 8 7 := by decide
-
-private theorem mdRow_8_8 :
-    (∑ v : Fin 16, mdTerm 8 8 v) = mdRowValue 8 8 := by decide
-
-private theorem mdRow_8_9 :
-    (∑ v : Fin 16, mdTerm 8 9 v) = mdRowValue 8 9 := by decide
-
-private theorem mdRow_8_10 :
-    (∑ v : Fin 16, mdTerm 8 10 v) = mdRowValue 8 10 := by decide
-
-private theorem mdRow_8_11 :
-    (∑ v : Fin 16, mdTerm 8 11 v) = mdRowValue 8 11 := by decide
-
-private theorem mdRow_8_12 :
-    (∑ v : Fin 16, mdTerm 8 12 v) = mdRowValue 8 12 := by decide
-
-private theorem mdRow_8_13 :
-    (∑ v : Fin 16, mdTerm 8 13 v) = mdRowValue 8 13 := by decide
-
-private theorem mdRow_8_14 :
-    (∑ v : Fin 16, mdTerm 8 14 v) = mdRowValue 8 14 := by decide
-
-private theorem mdRow_8_15 :
-    (∑ v : Fin 16, mdTerm 8 15 v) = mdRowValue 8 15 := by decide
-
-private theorem mdRow_8 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 8 u v) = mdRowValue 8 u := by
-  fin_cases u
-  · exact mdRow_8_0
-  · exact mdRow_8_1
-  · exact mdRow_8_2
-  · exact mdRow_8_3
-  · exact mdRow_8_4
-  · exact mdRow_8_5
-  · exact mdRow_8_6
-  · exact mdRow_8_7
-  · exact mdRow_8_8
-  · exact mdRow_8_9
-  · exact mdRow_8_10
-  · exact mdRow_8_11
-  · exact mdRow_8_12
-  · exact mdRow_8_13
-  · exact mdRow_8_14
-  · exact mdRow_8_15
-
-private theorem mdRow_9_0 :
-    (∑ v : Fin 16, mdTerm 9 0 v) = mdRowValue 9 0 := by decide
-
-private theorem mdRow_9_1 :
-    (∑ v : Fin 16, mdTerm 9 1 v) = mdRowValue 9 1 := by decide
-
-private theorem mdRow_9_2 :
-    (∑ v : Fin 16, mdTerm 9 2 v) = mdRowValue 9 2 := by decide
-
-private theorem mdRow_9_3 :
-    (∑ v : Fin 16, mdTerm 9 3 v) = mdRowValue 9 3 := by decide
-
-private theorem mdRow_9_4 :
-    (∑ v : Fin 16, mdTerm 9 4 v) = mdRowValue 9 4 := by decide
-
-private theorem mdRow_9_5 :
-    (∑ v : Fin 16, mdTerm 9 5 v) = mdRowValue 9 5 := by decide
-
-private theorem mdRow_9_6 :
-    (∑ v : Fin 16, mdTerm 9 6 v) = mdRowValue 9 6 := by decide
-
-private theorem mdRow_9_7 :
-    (∑ v : Fin 16, mdTerm 9 7 v) = mdRowValue 9 7 := by decide
-
-private theorem mdRow_9_8 :
-    (∑ v : Fin 16, mdTerm 9 8 v) = mdRowValue 9 8 := by decide
-
-private theorem mdRow_9_9 :
-    (∑ v : Fin 16, mdTerm 9 9 v) = mdRowValue 9 9 := by decide
-
-private theorem mdRow_9_10 :
-    (∑ v : Fin 16, mdTerm 9 10 v) = mdRowValue 9 10 := by decide
-
-private theorem mdRow_9_11 :
-    (∑ v : Fin 16, mdTerm 9 11 v) = mdRowValue 9 11 := by decide
-
-private theorem mdRow_9_12 :
-    (∑ v : Fin 16, mdTerm 9 12 v) = mdRowValue 9 12 := by decide
-
-private theorem mdRow_9_13 :
-    (∑ v : Fin 16, mdTerm 9 13 v) = mdRowValue 9 13 := by decide
-
-private theorem mdRow_9_14 :
-    (∑ v : Fin 16, mdTerm 9 14 v) = mdRowValue 9 14 := by decide
-
-private theorem mdRow_9_15 :
-    (∑ v : Fin 16, mdTerm 9 15 v) = mdRowValue 9 15 := by decide
-
-private theorem mdRow_9 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 9 u v) = mdRowValue 9 u := by
-  fin_cases u
-  · exact mdRow_9_0
-  · exact mdRow_9_1
-  · exact mdRow_9_2
-  · exact mdRow_9_3
-  · exact mdRow_9_4
-  · exact mdRow_9_5
-  · exact mdRow_9_6
-  · exact mdRow_9_7
-  · exact mdRow_9_8
-  · exact mdRow_9_9
-  · exact mdRow_9_10
-  · exact mdRow_9_11
-  · exact mdRow_9_12
-  · exact mdRow_9_13
-  · exact mdRow_9_14
-  · exact mdRow_9_15
-
-private theorem mdRow_10_0 :
-    (∑ v : Fin 16, mdTerm 10 0 v) = mdRowValue 10 0 := by decide
-
-private theorem mdRow_10_1 :
-    (∑ v : Fin 16, mdTerm 10 1 v) = mdRowValue 10 1 := by decide
-
-private theorem mdRow_10_2 :
-    (∑ v : Fin 16, mdTerm 10 2 v) = mdRowValue 10 2 := by decide
-
-private theorem mdRow_10_3 :
-    (∑ v : Fin 16, mdTerm 10 3 v) = mdRowValue 10 3 := by decide
-
-private theorem mdRow_10_4 :
-    (∑ v : Fin 16, mdTerm 10 4 v) = mdRowValue 10 4 := by decide
-
-private theorem mdRow_10_5 :
-    (∑ v : Fin 16, mdTerm 10 5 v) = mdRowValue 10 5 := by decide
-
-private theorem mdRow_10_6 :
-    (∑ v : Fin 16, mdTerm 10 6 v) = mdRowValue 10 6 := by decide
-
-private theorem mdRow_10_7 :
-    (∑ v : Fin 16, mdTerm 10 7 v) = mdRowValue 10 7 := by decide
-
-private theorem mdRow_10_8 :
-    (∑ v : Fin 16, mdTerm 10 8 v) = mdRowValue 10 8 := by decide
-
-private theorem mdRow_10_9 :
-    (∑ v : Fin 16, mdTerm 10 9 v) = mdRowValue 10 9 := by decide
-
-private theorem mdRow_10_10 :
-    (∑ v : Fin 16, mdTerm 10 10 v) = mdRowValue 10 10 := by decide
-
-private theorem mdRow_10_11 :
-    (∑ v : Fin 16, mdTerm 10 11 v) = mdRowValue 10 11 := by decide
-
-private theorem mdRow_10_12 :
-    (∑ v : Fin 16, mdTerm 10 12 v) = mdRowValue 10 12 := by decide
-
-private theorem mdRow_10_13 :
-    (∑ v : Fin 16, mdTerm 10 13 v) = mdRowValue 10 13 := by decide
-
-private theorem mdRow_10_14 :
-    (∑ v : Fin 16, mdTerm 10 14 v) = mdRowValue 10 14 := by decide
-
-private theorem mdRow_10_15 :
-    (∑ v : Fin 16, mdTerm 10 15 v) = mdRowValue 10 15 := by decide
-
-private theorem mdRow_10 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 10 u v) = mdRowValue 10 u := by
-  fin_cases u
-  · exact mdRow_10_0
-  · exact mdRow_10_1
-  · exact mdRow_10_2
-  · exact mdRow_10_3
-  · exact mdRow_10_4
-  · exact mdRow_10_5
-  · exact mdRow_10_6
-  · exact mdRow_10_7
-  · exact mdRow_10_8
-  · exact mdRow_10_9
-  · exact mdRow_10_10
-  · exact mdRow_10_11
-  · exact mdRow_10_12
-  · exact mdRow_10_13
-  · exact mdRow_10_14
-  · exact mdRow_10_15
-
-private theorem mdRow_11_0 :
-    (∑ v : Fin 16, mdTerm 11 0 v) = mdRowValue 11 0 := by decide
-
-private theorem mdRow_11_1 :
-    (∑ v : Fin 16, mdTerm 11 1 v) = mdRowValue 11 1 := by decide
-
-private theorem mdRow_11_2 :
-    (∑ v : Fin 16, mdTerm 11 2 v) = mdRowValue 11 2 := by decide
-
-private theorem mdRow_11_3 :
-    (∑ v : Fin 16, mdTerm 11 3 v) = mdRowValue 11 3 := by decide
-
-private theorem mdRow_11_4 :
-    (∑ v : Fin 16, mdTerm 11 4 v) = mdRowValue 11 4 := by decide
-
-private theorem mdRow_11_5 :
-    (∑ v : Fin 16, mdTerm 11 5 v) = mdRowValue 11 5 := by decide
-
-private theorem mdRow_11_6 :
-    (∑ v : Fin 16, mdTerm 11 6 v) = mdRowValue 11 6 := by decide
-
-private theorem mdRow_11_7 :
-    (∑ v : Fin 16, mdTerm 11 7 v) = mdRowValue 11 7 := by decide
-
-private theorem mdRow_11_8 :
-    (∑ v : Fin 16, mdTerm 11 8 v) = mdRowValue 11 8 := by decide
-
-private theorem mdRow_11_9 :
-    (∑ v : Fin 16, mdTerm 11 9 v) = mdRowValue 11 9 := by decide
-
-private theorem mdRow_11_10 :
-    (∑ v : Fin 16, mdTerm 11 10 v) = mdRowValue 11 10 := by decide
-
-private theorem mdRow_11_11 :
-    (∑ v : Fin 16, mdTerm 11 11 v) = mdRowValue 11 11 := by decide
-
-private theorem mdRow_11_12 :
-    (∑ v : Fin 16, mdTerm 11 12 v) = mdRowValue 11 12 := by decide
-
-private theorem mdRow_11_13 :
-    (∑ v : Fin 16, mdTerm 11 13 v) = mdRowValue 11 13 := by decide
-
-private theorem mdRow_11_14 :
-    (∑ v : Fin 16, mdTerm 11 14 v) = mdRowValue 11 14 := by decide
-
-private theorem mdRow_11_15 :
-    (∑ v : Fin 16, mdTerm 11 15 v) = mdRowValue 11 15 := by decide
-
-private theorem mdRow_11 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 11 u v) = mdRowValue 11 u := by
-  fin_cases u
-  · exact mdRow_11_0
-  · exact mdRow_11_1
-  · exact mdRow_11_2
-  · exact mdRow_11_3
-  · exact mdRow_11_4
-  · exact mdRow_11_5
-  · exact mdRow_11_6
-  · exact mdRow_11_7
-  · exact mdRow_11_8
-  · exact mdRow_11_9
-  · exact mdRow_11_10
-  · exact mdRow_11_11
-  · exact mdRow_11_12
-  · exact mdRow_11_13
-  · exact mdRow_11_14
-  · exact mdRow_11_15
-
-private theorem mdRow_12_0 :
-    (∑ v : Fin 16, mdTerm 12 0 v) = mdRowValue 12 0 := by decide
-
-private theorem mdRow_12_1 :
-    (∑ v : Fin 16, mdTerm 12 1 v) = mdRowValue 12 1 := by decide
-
-private theorem mdRow_12_2 :
-    (∑ v : Fin 16, mdTerm 12 2 v) = mdRowValue 12 2 := by decide
-
-private theorem mdRow_12_3 :
-    (∑ v : Fin 16, mdTerm 12 3 v) = mdRowValue 12 3 := by decide
-
-private theorem mdRow_12_4 :
-    (∑ v : Fin 16, mdTerm 12 4 v) = mdRowValue 12 4 := by decide
-
-private theorem mdRow_12_5 :
-    (∑ v : Fin 16, mdTerm 12 5 v) = mdRowValue 12 5 := by decide
-
-private theorem mdRow_12_6 :
-    (∑ v : Fin 16, mdTerm 12 6 v) = mdRowValue 12 6 := by decide
-
-private theorem mdRow_12_7 :
-    (∑ v : Fin 16, mdTerm 12 7 v) = mdRowValue 12 7 := by decide
-
-private theorem mdRow_12_8 :
-    (∑ v : Fin 16, mdTerm 12 8 v) = mdRowValue 12 8 := by decide
-
-private theorem mdRow_12_9 :
-    (∑ v : Fin 16, mdTerm 12 9 v) = mdRowValue 12 9 := by decide
-
-private theorem mdRow_12_10 :
-    (∑ v : Fin 16, mdTerm 12 10 v) = mdRowValue 12 10 := by decide
-
-private theorem mdRow_12_11 :
-    (∑ v : Fin 16, mdTerm 12 11 v) = mdRowValue 12 11 := by decide
-
-private theorem mdRow_12_12 :
-    (∑ v : Fin 16, mdTerm 12 12 v) = mdRowValue 12 12 := by decide
-
-private theorem mdRow_12_13 :
-    (∑ v : Fin 16, mdTerm 12 13 v) = mdRowValue 12 13 := by decide
-
-private theorem mdRow_12_14 :
-    (∑ v : Fin 16, mdTerm 12 14 v) = mdRowValue 12 14 := by decide
-
-private theorem mdRow_12_15 :
-    (∑ v : Fin 16, mdTerm 12 15 v) = mdRowValue 12 15 := by decide
-
-private theorem mdRow_12 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 12 u v) = mdRowValue 12 u := by
-  fin_cases u
-  · exact mdRow_12_0
-  · exact mdRow_12_1
-  · exact mdRow_12_2
-  · exact mdRow_12_3
-  · exact mdRow_12_4
-  · exact mdRow_12_5
-  · exact mdRow_12_6
-  · exact mdRow_12_7
-  · exact mdRow_12_8
-  · exact mdRow_12_9
-  · exact mdRow_12_10
-  · exact mdRow_12_11
-  · exact mdRow_12_12
-  · exact mdRow_12_13
-  · exact mdRow_12_14
-  · exact mdRow_12_15
-
-private theorem mdRow_13_0 :
-    (∑ v : Fin 16, mdTerm 13 0 v) = mdRowValue 13 0 := by decide
-
-private theorem mdRow_13_1 :
-    (∑ v : Fin 16, mdTerm 13 1 v) = mdRowValue 13 1 := by decide
-
-private theorem mdRow_13_2 :
-    (∑ v : Fin 16, mdTerm 13 2 v) = mdRowValue 13 2 := by decide
-
-private theorem mdRow_13_3 :
-    (∑ v : Fin 16, mdTerm 13 3 v) = mdRowValue 13 3 := by decide
-
-private theorem mdRow_13_4 :
-    (∑ v : Fin 16, mdTerm 13 4 v) = mdRowValue 13 4 := by decide
-
-private theorem mdRow_13_5 :
-    (∑ v : Fin 16, mdTerm 13 5 v) = mdRowValue 13 5 := by decide
-
-private theorem mdRow_13_6 :
-    (∑ v : Fin 16, mdTerm 13 6 v) = mdRowValue 13 6 := by decide
-
-private theorem mdRow_13_7 :
-    (∑ v : Fin 16, mdTerm 13 7 v) = mdRowValue 13 7 := by decide
-
-private theorem mdRow_13_8 :
-    (∑ v : Fin 16, mdTerm 13 8 v) = mdRowValue 13 8 := by decide
-
-private theorem mdRow_13_9 :
-    (∑ v : Fin 16, mdTerm 13 9 v) = mdRowValue 13 9 := by decide
-
-private theorem mdRow_13_10 :
-    (∑ v : Fin 16, mdTerm 13 10 v) = mdRowValue 13 10 := by decide
-
-private theorem mdRow_13_11 :
-    (∑ v : Fin 16, mdTerm 13 11 v) = mdRowValue 13 11 := by decide
-
-private theorem mdRow_13_12 :
-    (∑ v : Fin 16, mdTerm 13 12 v) = mdRowValue 13 12 := by decide
-
-private theorem mdRow_13_13 :
-    (∑ v : Fin 16, mdTerm 13 13 v) = mdRowValue 13 13 := by decide
-
-private theorem mdRow_13_14 :
-    (∑ v : Fin 16, mdTerm 13 14 v) = mdRowValue 13 14 := by decide
-
-private theorem mdRow_13_15 :
-    (∑ v : Fin 16, mdTerm 13 15 v) = mdRowValue 13 15 := by decide
-
-private theorem mdRow_13 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 13 u v) = mdRowValue 13 u := by
-  fin_cases u
-  · exact mdRow_13_0
-  · exact mdRow_13_1
-  · exact mdRow_13_2
-  · exact mdRow_13_3
-  · exact mdRow_13_4
-  · exact mdRow_13_5
-  · exact mdRow_13_6
-  · exact mdRow_13_7
-  · exact mdRow_13_8
-  · exact mdRow_13_9
-  · exact mdRow_13_10
-  · exact mdRow_13_11
-  · exact mdRow_13_12
-  · exact mdRow_13_13
-  · exact mdRow_13_14
-  · exact mdRow_13_15
-
-private theorem mdRow_14_0 :
-    (∑ v : Fin 16, mdTerm 14 0 v) = mdRowValue 14 0 := by decide
-
-private theorem mdRow_14_1 :
-    (∑ v : Fin 16, mdTerm 14 1 v) = mdRowValue 14 1 := by decide
-
-private theorem mdRow_14_2 :
-    (∑ v : Fin 16, mdTerm 14 2 v) = mdRowValue 14 2 := by decide
-
-private theorem mdRow_14_3 :
-    (∑ v : Fin 16, mdTerm 14 3 v) = mdRowValue 14 3 := by decide
-
-private theorem mdRow_14_4 :
-    (∑ v : Fin 16, mdTerm 14 4 v) = mdRowValue 14 4 := by decide
-
-private theorem mdRow_14_5 :
-    (∑ v : Fin 16, mdTerm 14 5 v) = mdRowValue 14 5 := by decide
-
-private theorem mdRow_14_6 :
-    (∑ v : Fin 16, mdTerm 14 6 v) = mdRowValue 14 6 := by decide
-
-private theorem mdRow_14_7 :
-    (∑ v : Fin 16, mdTerm 14 7 v) = mdRowValue 14 7 := by decide
-
-private theorem mdRow_14_8 :
-    (∑ v : Fin 16, mdTerm 14 8 v) = mdRowValue 14 8 := by decide
-
-private theorem mdRow_14_9 :
-    (∑ v : Fin 16, mdTerm 14 9 v) = mdRowValue 14 9 := by decide
-
-private theorem mdRow_14_10 :
-    (∑ v : Fin 16, mdTerm 14 10 v) = mdRowValue 14 10 := by decide
-
-private theorem mdRow_14_11 :
-    (∑ v : Fin 16, mdTerm 14 11 v) = mdRowValue 14 11 := by decide
-
-private theorem mdRow_14_12 :
-    (∑ v : Fin 16, mdTerm 14 12 v) = mdRowValue 14 12 := by decide
-
-private theorem mdRow_14_13 :
-    (∑ v : Fin 16, mdTerm 14 13 v) = mdRowValue 14 13 := by decide
-
-private theorem mdRow_14_14 :
-    (∑ v : Fin 16, mdTerm 14 14 v) = mdRowValue 14 14 := by decide
-
-private theorem mdRow_14_15 :
-    (∑ v : Fin 16, mdTerm 14 15 v) = mdRowValue 14 15 := by decide
-
-private theorem mdRow_14 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 14 u v) = mdRowValue 14 u := by
-  fin_cases u
-  · exact mdRow_14_0
-  · exact mdRow_14_1
-  · exact mdRow_14_2
-  · exact mdRow_14_3
-  · exact mdRow_14_4
-  · exact mdRow_14_5
-  · exact mdRow_14_6
-  · exact mdRow_14_7
-  · exact mdRow_14_8
-  · exact mdRow_14_9
-  · exact mdRow_14_10
-  · exact mdRow_14_11
-  · exact mdRow_14_12
-  · exact mdRow_14_13
-  · exact mdRow_14_14
-  · exact mdRow_14_15
-
-private theorem mdRow_15_0 :
-    (∑ v : Fin 16, mdTerm 15 0 v) = mdRowValue 15 0 := by decide
-
-private theorem mdRow_15_1 :
-    (∑ v : Fin 16, mdTerm 15 1 v) = mdRowValue 15 1 := by decide
-
-private theorem mdRow_15_2 :
-    (∑ v : Fin 16, mdTerm 15 2 v) = mdRowValue 15 2 := by decide
-
-private theorem mdRow_15_3 :
-    (∑ v : Fin 16, mdTerm 15 3 v) = mdRowValue 15 3 := by decide
-
-private theorem mdRow_15_4 :
-    (∑ v : Fin 16, mdTerm 15 4 v) = mdRowValue 15 4 := by decide
-
-private theorem mdRow_15_5 :
-    (∑ v : Fin 16, mdTerm 15 5 v) = mdRowValue 15 5 := by decide
-
-private theorem mdRow_15_6 :
-    (∑ v : Fin 16, mdTerm 15 6 v) = mdRowValue 15 6 := by decide
-
-private theorem mdRow_15_7 :
-    (∑ v : Fin 16, mdTerm 15 7 v) = mdRowValue 15 7 := by decide
-
-private theorem mdRow_15_8 :
-    (∑ v : Fin 16, mdTerm 15 8 v) = mdRowValue 15 8 := by decide
-
-private theorem mdRow_15_9 :
-    (∑ v : Fin 16, mdTerm 15 9 v) = mdRowValue 15 9 := by decide
-
-private theorem mdRow_15_10 :
-    (∑ v : Fin 16, mdTerm 15 10 v) = mdRowValue 15 10 := by decide
-
-private theorem mdRow_15_11 :
-    (∑ v : Fin 16, mdTerm 15 11 v) = mdRowValue 15 11 := by decide
-
-private theorem mdRow_15_12 :
-    (∑ v : Fin 16, mdTerm 15 12 v) = mdRowValue 15 12 := by decide
-
-private theorem mdRow_15_13 :
-    (∑ v : Fin 16, mdTerm 15 13 v) = mdRowValue 15 13 := by decide
-
-private theorem mdRow_15_14 :
-    (∑ v : Fin 16, mdTerm 15 14 v) = mdRowValue 15 14 := by decide
-
-private theorem mdRow_15_15 :
-    (∑ v : Fin 16, mdTerm 15 15 v) = mdRowValue 15 15 := by decide
-
-private theorem mdRow_15 (u : Fin 16) :
-    (∑ v : Fin 16, mdTerm 15 u v) = mdRowValue 15 u := by
-  fin_cases u
-  · exact mdRow_15_0
-  · exact mdRow_15_1
-  · exact mdRow_15_2
-  · exact mdRow_15_3
-  · exact mdRow_15_4
-  · exact mdRow_15_5
-  · exact mdRow_15_6
-  · exact mdRow_15_7
-  · exact mdRow_15_8
-  · exact mdRow_15_9
-  · exact mdRow_15_10
-  · exact mdRow_15_11
-  · exact mdRow_15_12
-  · exact mdRow_15_13
-  · exact mdRow_15_14
-  · exact mdRow_15_15
-
-private theorem mdRow (w u : Fin 16) :
-    (∑ v : Fin 16, mdTerm w u v) = mdRowValue w u := by
+private theorem mdTotalUnits_eq (w : Fin 16) :
+    mdTotalUnits w = if w.val < 12 then 42 else 72 := by
   fin_cases w
-  · exact mdRow_0 u
-  · exact mdRow_1 u
-  · exact mdRow_2 u
-  · exact mdRow_3 u
-  · exact mdRow_4 u
-  · exact mdRow_5 u
-  · exact mdRow_6 u
-  · exact mdRow_7 u
-  · exact mdRow_8 u
-  · exact mdRow_9 u
-  · exact mdRow_10 u
-  · exact mdRow_11 u
-  · exact mdRow_12 u
-  · exact mdRow_13 u
-  · exact mdRow_14 u
-  · exact mdRow_15 u
-
-private theorem mdRowTotal_0 :
-    (∑ u : Fin 16, mdRowValue 0 u) =
-      (if (0 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_1 :
-    (∑ u : Fin 16, mdRowValue 1 u) =
-      (if (1 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_2 :
-    (∑ u : Fin 16, mdRowValue 2 u) =
-      (if (2 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_3 :
-    (∑ u : Fin 16, mdRowValue 3 u) =
-      (if (3 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_4 :
-    (∑ u : Fin 16, mdRowValue 4 u) =
-      (if (4 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_5 :
-    (∑ u : Fin 16, mdRowValue 5 u) =
-      (if (5 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_6 :
-    (∑ u : Fin 16, mdRowValue 6 u) =
-      (if (6 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_7 :
-    (∑ u : Fin 16, mdRowValue 7 u) =
-      (if (7 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_8 :
-    (∑ u : Fin 16, mdRowValue 8 u) =
-      (if (8 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_9 :
-    (∑ u : Fin 16, mdRowValue 9 u) =
-      (if (9 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_10 :
-    (∑ u : Fin 16, mdRowValue 10 u) =
-      (if (10 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_11 :
-    (∑ u : Fin 16, mdRowValue 11 u) =
-      (if (11 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_12 :
-    (∑ u : Fin 16, mdRowValue 12 u) =
-      (if (12 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_13 :
-    (∑ u : Fin 16, mdRowValue 13 u) =
-      (if (13 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_14 :
-    (∑ u : Fin 16, mdRowValue 14 u) =
-      (if (14 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal_15 :
-    (∑ u : Fin 16, mdRowValue 15 u) =
-      (if (15 : Fin 16).val < 12 then 7 else 12) := by decide
-
-private theorem mdRowTotal (w : Fin 16) :
-    (∑ u : Fin 16, mdRowValue w u) = if w.val < 12 then 7 else 12 := by
-  fin_cases w
-  · exact mdRowTotal_0
-  · exact mdRowTotal_1
-  · exact mdRowTotal_2
-  · exact mdRowTotal_3
-  · exact mdRowTotal_4
-  · exact mdRowTotal_5
-  · exact mdRowTotal_6
-  · exact mdRowTotal_7
-  · exact mdRowTotal_8
-  · exact mdRowTotal_9
-  · exact mdRowTotal_10
-  · exact mdRowTotal_11
-  · exact mdRowTotal_12
-  · exact mdRowTotal_13
-  · exact mdRowTotal_14
-  · exact mdRowTotal_15
+  · exact mdTotalUnits_0
+  · exact mdTotalUnits_1
+  · exact mdTotalUnits_2
+  · exact mdTotalUnits_3
+  · exact mdTotalUnits_4
+  · exact mdTotalUnits_5
+  · exact mdTotalUnits_6
+  · exact mdTotalUnits_7
+  · exact mdTotalUnits_8
+  · exact mdTotalUnits_9
+  · exact mdTotalUnits_10
+  · exact mdTotalUnits_11
+  · exact mdTotalUnits_12
+  · exact mdTotalUnits_13
+  · exact mdTotalUnits_14
+  · exact mdTotalUnits_15
 
 private theorem mdBet (w : Fin 16) :
     mostafaTwoDegreeBetweenness mdGraph w =
       if w.val < 12 then 7 else 12 := by
-  simpa only [mdBet_eq_rows, mdRow] using mdRowTotal w
+  have h := mdTotalUnits_cast w
+  rw [mdTotalUnits_eq w] at h
+  by_cases hw : w.val < 12 <;> norm_num [hw] at h ⊢ <;> linarith
 
 private theorem mdReversal (u v : Fin 16) :
     mdGraph.degree u ≤ mdGraph.degree v ↔
@@ -2972,7 +1872,7 @@ private theorem mdReversal (u v : Fin 16) :
         mostafaTwoDegreeBetweenness mdGraph u := by
   rw [mdDegree u, mdDegree v, mdBet u, mdBet v]
   by_cases hu : u.val < 12 <;> by_cases hv : v.val < 12 <;>
-    simp [hu, hv] <;> decide
+    norm_num [hu, hv]
 
 -- The computational instance and the target's instance are equal by subsingleton elimination.
 private theorem mdAnyDec (D : DecidableRel mdGraph.Adj) :
