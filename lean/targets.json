@@ -9,5 +9,33 @@
   "harness_revision": "4b61356bc65d05ed90cee2f342db5cae1e8c2381",
   "repository": "lean4human/L4H-20261218-024523-C223-PerfectDegreeBetweennessReversalWithTwoDegrees",
   "schema": "mathesis.paper-targets.v1",
-  "targets": {}
+  "targets": {
+    "proposition": {
+      "kind": "open-question",
+      "state": "preparing",
+      "target_digest": "21976d7d7f9552ea85a38aeae50124f3c395efb4f6044b77de54a54975d796de",
+      "source": {
+        "revision": "1ddb937d819f6850609581d594851924dcf4111e",
+        "path": "README.md",
+        "sha256": "6a438f48af5246e498772da3779e6f6b004ea38e645ee6f4a2ecc0ea4a8206b5",
+        "authors": [
+          "Mostafa Mohamed Samy Mostafa"
+        ],
+        "locator": "arXiv:2612.25511v1, Section 6, Problem 4, final question on two distinct degrees, p. 13",
+        "prior_credit": "Mostafa Mohamed Samy Mostafa posed this existence question in Problem 4 and described exact reversal of tie classes in Definition 2.1."
+      },
+      "reading": {
+        "en": {
+          "statement": "Does there exist a finite connected simple unweighted graph with exactly two distinct vertex degrees in which Kendall's $\\tau_b$ and Spearman's $\\rho$ between vertex degree and unnormalized geodesic betweenness are both $-1$?\n\nEquivalently, does there exist such a graph in which degree $d$ and betweenness $B$ have the same two tie classes in reverse order? The frozen proposition asks for a graph satisfying\n$$d(u)\\le d(v)\\quad\\Longleftrightarrow\\quad B(v)\\le B(u)\\qquad (u,v\\in V).$$\nThe rest of Problem 4 asks for the minimum vertex count and the minimum cycle rank at each fixed number of distinct degrees. These are separate objectives, and their minimizers may differ.",
+          "title": "Simultaneous Kendall and Spearman reversal of degree and betweenness with two vertex degrees",
+          "value": "Pins down the two-degree existence question using exact geodesic counts and the equivalent requirement that the two degree classes are precisely the two betweenness classes in reverse order."
+        },
+        "zh": {
+          "statement": "是否存在一个有限、连通、无权的简单图，其顶点度数恰有两种，且顶点度数与未归一化的最短路中介中心性之间的肯德尔 $\\tau_b$ 和斯皮尔曼 $\\rho$ 均为 $-1$？\n\n等价地，是否存在这样的图，使度数 $d$ 与中介中心性 $B$ 划出相同的两个并列类，且两类的次序相反？冻结命题要求图满足\n$$d(u)\\le d(v)\\quad\\Longleftrightarrow\\quad B(v)\\le B(u)\\qquad (u,v\\in V).$$\n问题 4 的其余部分是在度数种数固定时，分别询问最少顶点数与最小圈秩。这是两个独立的优化目标，达到最优值的图可以不同。",
+          "title": "恰有两种顶点度数的图中度数与中介中心性的肯德尔和斯皮尔曼完全负相关",
+          "value": "用精确的最短路计数固定恰有两种度数时的存在性问题，并将其表为等价要求，即两个度数类恰好是顺序相反的两个中介中心性类。"
+        }
+      }
+    }
+  }
 }
